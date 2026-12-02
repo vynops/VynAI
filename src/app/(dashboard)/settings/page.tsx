@@ -3,9 +3,20 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { Save, Bell, Database, Shield, Server, Info, BookOpen, Check, Loader2, AlertCircle, Eye, EyeOff, Mail, Send } from 'lucide-react'
+import { Save, Bell, ClipboardList, Database, Shield, Server, Info, BookOpen, Check, Loader2, AlertCircle, Eye, EyeOff, Mail, Send, Settings as SettingsIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { AppSettings } from '@/lib/settings-store'
+import AuditLogPanel from '@/components/settings/AuditLogPanel'
+import AboutPanel from '@/components/settings/AboutPanel'
+
+const TABS = [
+  { id: 'general', label: 'General', icon: SettingsIcon },
+  { id: 'alerts', label: 'Alerts', icon: Bell },
+  { id: 'data', label: 'Data', icon: Database },
+  { id: 'audit', label: 'Audit Log', icon: ClipboardList },
+  { id: 'about', label: 'About', icon: Info },
+] as const
+type TabId = typeof TABS[number]['id']
 
 const fetcher = (url: string) => fetch(url).then(r => r.json())
 type SecretField = 'slackWebhookUrl' | 'teamsWebhookUrl' | 'customWebhookUrl' | 'smtpPassword'
@@ -70,6 +81,8 @@ function Toggle({ enabled, onChange, disabled }: { enabled: boolean; onChange: (
 
 export default function SettingsPage() {
   const { data: remote, mutate } = useSWR<SettingsResponse>('/api/settings', fetcher)
+  const { data: currentUser } = useSWR<{ role?: string } | null>('/api/auth/me', fetcher)
+  const [tab, setTab] = useState<TabId>('general')
 
   const [form, setForm] = useState<AppSettings & { adminEmail: string; currentPort: string } | null>(null)
   const [clearSecrets, setClearSecrets] = useState<SecretField[]>([])
@@ -229,7 +242,7 @@ export default function SettingsPage() {
           <h2 className="text-lg font-bold text-white">Settings</h2>
           <p className="text-sm text-slate-400 mt-0.5">Saved to <code className="font-mono text-xs text-cyan-400">data/settings.json</code></p>
         </div>
-        <button
+        {(tab === 'general' || tab === 'alerts') && <button
           onClick={handleSave}
           disabled={saving || loading}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg font-semibold text-sm transition-all disabled:opacity-50 ${
@@ -243,15 +256,29 @@ export default function SettingsPage() {
            saveState === 'error' ? <AlertCircle size={14} /> :
            <Save size={14} />}
           {saving ? 'Saving…' : saveState === 'saved' ? 'Saved!' : saveState === 'error' ? 'Save failed' : 'Save Changes'}
-        </button>
+        </button>}
       </div>
 
-      {loading && (
+      <div role="tablist" className="flex gap-1 bg-slate-900 border border-slate-800/60 rounded-2xl p-1 overflow-x-auto">
+        {TABS.filter(item => item.id !== 'audit' || currentUser?.role === 'admin').map(item => {
+          const Icon = item.icon
+          return (
+            <button key={item.id} role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)} title={item.label}
+              className={cn('flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors flex-shrink-0 border',
+                tab === item.id ? 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30' : 'text-slate-400 hover:text-slate-200 border-transparent')}>
+              <Icon size={13} /><span className="hidden sm:inline">{item.label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {loading && tab !== 'about' && (
         <div className="flex items-center gap-2 text-xs text-slate-500">
           <Loader2 size={13} className="animate-spin" /> Loading settings…
         </div>
       )}
 
+      {tab === 'general' && <>
       {/* General */}
       <Section title="General" icon={Server}>
         <Field label="Gateway Port" sub="Port VynAI listens on for API requests">
@@ -269,7 +296,9 @@ export default function SettingsPage() {
         </Field>
 
       </Section>
+      </>}
 
+      {tab === 'alerts' && <>
       {/* Alerts */}
       <Section title="Alerts & Thresholds" icon={Bell}>
         <Field label="GPU Temp Alert (°C)" sub="Warn when any GPU exceeds this temperature">
@@ -442,7 +471,9 @@ export default function SettingsPage() {
           </div>
         </Field>
       </Section>
+      </>}
 
+      {tab === 'general' && <>
       {/* Gateway rate limits */}
       <Section title="Gateway Rate Limits" icon={Shield}>
         <Field label="Global RPM limit" sub="Requests per minute across all API keys (0 = off)">
@@ -475,8 +506,9 @@ export default function SettingsPage() {
           </p>
         </div>
       </Section>
+      </>}
 
-      <Section title="Notification Delivery" icon={Bell} badge={remote?.notificationDelivery.pending ? `${remote.notificationDelivery.pending} pending` : 'All delivered'}>
+      {tab === 'alerts' && <Section title="Notification Delivery" icon={Bell} badge={remote?.notificationDelivery.pending ? `${remote.notificationDelivery.pending} pending` : 'All delivered'}>
         {remote?.notificationDelivery.pending ? (
           <div className="space-y-1 text-xs text-amber-300">
             <p>{remote.notificationDelivery.retrying} delivery{remote.notificationDelivery.retrying === 1 ? '' : 'ies'} retrying.</p>
@@ -484,8 +516,9 @@ export default function SettingsPage() {
             {remote.notificationDelivery.lastError && <p className="break-words text-red-400">Latest error: {remote.notificationDelivery.lastError}</p>}
           </div>
         ) : <p className="text-xs text-green-400">No queued notification deliveries.</p>}
-      </Section>
+      </Section>}
 
+      {tab === 'data' && <>
       <Section title="Data Backup" icon={Database}>
         <p className="text-xs leading-relaxed text-amber-300/80">
           Backups contain API keys, SSH credentials, password hashes, settings, logs, and automation history. Store exports securely.
@@ -517,8 +550,10 @@ export default function SettingsPage() {
         </div>
         <span className="text-slate-500 group-hover:text-slate-300 text-xs flex-shrink-0">View guide →</span>
       </Link>
+      </>}
 
-      {/* About */}
+      {tab === 'about' && <>
+      <AboutPanel />
       <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-5">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
@@ -531,6 +566,9 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+      </>}
+
+      {tab === 'audit' && currentUser?.role === 'admin' && <AuditLogPanel />}
     </div>
   )
 }

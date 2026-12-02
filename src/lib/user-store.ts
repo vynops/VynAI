@@ -16,6 +16,8 @@ export interface StoredUser {
   createdAt: string
   lastLoginAt: string | null
   active: boolean
+  /** The single admin allowed to approve release installations; cannot be demoted, deactivated or deleted. */
+  superAdmin?: boolean
 }
 
 export type PublicUser = Omit<StoredUser, 'passwordHash' | 'authVersion'>
@@ -73,6 +75,10 @@ export function getUserById(id: string): StoredUser | null {
   return listUsers().find(u => u.id === id) ?? null
 }
 
+export function isSuperAdmin(user: StoredUser | null | undefined): boolean {
+  return Boolean(user && user.superAdmin === true && user.role === 'admin' && user.active)
+}
+
 export function validateLogin(email: string, password: string): StoredUser | null {
   const user = getUserByEmail(email)
   if (!user || !user.active) return null
@@ -106,6 +112,9 @@ export function updateUser(
   const users = listUsers()
   const idx = users.findIndex(u => u.id === id)
   if (idx < 0) return false
+  if (users[idx].superAdmin && ((updates.role && updates.role !== 'admin') || updates.active === false)) {
+    throw new Error('The super-admin must remain an active admin')
+  }
   const credentialsChanged =
     (updates.role !== undefined && updates.role !== users[idx].role) ||
     (updates.active !== undefined && updates.active !== users[idx].active)
@@ -146,17 +155,20 @@ export function changePassword(id: string, newPassword: string): boolean {
 
 export function deleteUser(id: string): boolean {
   const before = listUsers()
+  if (before.some(u => u.id === id && u.superAdmin)) throw new Error('The super-admin cannot be deleted')
   const after = before.filter(u => u.id !== id)
   if (before.length === after.length) return false
   saveUsers(after)
   return true
 }
 
-/** Seed the admin user from env vars if no users exist yet. */
+/** Seed the admin user from env vars if no users exist yet; a fresh install's first admin is the super-admin. */
 export function ensureAdminFromEnv(): void {
   if (listUsers().length > 0) return
   const email = process.env.VYNAI_ADMIN_EMAIL
   const password = process.env.VYNAI_ADMIN_PASSWORD
   if (!email || !password) return
-  createUser({ email, name: 'Admin', password, role: 'admin' })
+  const admin = createUser({ email, name: 'Admin', password, role: 'admin' })
+  const users = listUsers()
+  if (users.length === 1 && users[0].id === admin.id) saveUsers([{ ...users[0], superAdmin: true }])
 }

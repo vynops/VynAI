@@ -9,7 +9,7 @@ const fetcher = (url: string) => fetch(url).then(r => r.json())
 
 interface User {
   id: string; email: string; name: string; role: 'admin' | 'viewer'
-  createdAt: string; lastLoginAt: string | null; active: boolean
+  createdAt: string; lastLoginAt: string | null; active: boolean; superAdmin?: boolean
 }
 
 function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
@@ -305,7 +305,9 @@ export default function UsersPage() {
                             {user.name.charAt(0).toUpperCase()}
                           </div>
                           <div>
-                            <div className="font-semibold text-white text-sm">{user.name} {isMe && <span className="text-[10px] text-cyan-400 font-medium">(you)</span>}</div>
+                            <div className="font-semibold text-white text-sm">{user.name} {isMe && <span className="text-[10px] text-cyan-400 font-medium">(you)</span>}
+                              {user.superAdmin && <span title="Approves release installations; cannot be demoted, deactivated or deleted" className="ml-1.5 inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400"><Shield size={10} /> Super Admin</span>}
+                            </div>
                             <div className="text-xs text-slate-500">{user.email}</div>
                           </div>
                         </div>
@@ -313,7 +315,7 @@ export default function UsersPage() {
                       <td className="px-4 py-3">
                         <div className="flex gap-1">
                           {(['admin', 'viewer'] as const).map(r => (
-                            <button key={r} disabled={loading || isMe || me?.role !== 'admin'} onClick={() => changeRole(user, r)}
+                            <button key={r} disabled={loading || isMe || me?.role !== 'admin' || user.superAdmin} onClick={() => changeRole(user, r)}
                               className={cn('px-2 py-0.5 rounded text-xs font-medium transition-all capitalize',
                                 user.role === r
                                   ? r === 'admin' ? 'bg-violet-500/15 text-violet-400 border border-violet-500/30' : 'bg-slate-700 text-slate-300 border border-slate-600'
@@ -349,12 +351,12 @@ export default function UsersPage() {
                                 )}
                                 {me?.role === 'admin' && (
                                   <>
-                                    <button onClick={() => toggleActive(user)} disabled={isMe}
+                                    <button onClick={() => toggleActive(user)} disabled={isMe || user.superAdmin}
                                       title={user.active ? 'Deactivate' : 'Activate'}
                                       className="p-1.5 rounded hover:bg-slate-700 text-slate-600 hover:text-slate-300 disabled:opacity-30 transition-colors">
                                       {user.active ? <UserX size={13} /> : <UserCheck size={13} />}
                                     </button>
-                                    <button onClick={() => deleteUser(user)} disabled={isMe}
+                                    <button onClick={() => deleteUser(user)} disabled={isMe || user.superAdmin}
                                       title="Delete permanently"
                                       className="p-1.5 rounded hover:bg-red-500/10 text-slate-600 hover:text-red-400 disabled:opacity-30 transition-colors">
                                       <Trash2 size={13} />

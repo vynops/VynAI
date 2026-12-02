@@ -61,7 +61,7 @@ export function safeEqual(a: string, b: string): boolean {
 
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
-import { getUserByEmail } from '@/lib/user-store'
+import { getUserByEmail, isSuperAdmin, type StoredUser } from '@/lib/user-store'
 
 /**
  * Resolves the current session user from a request.
@@ -87,4 +87,23 @@ export async function requireAdmin(req: NextRequest): Promise<NextResponse | nul
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (user.role !== 'admin') return NextResponse.json({ error: 'Forbidden — admin role required' }, { status: 403 })
   return null
+}
+
+/** Returns the designated super-admin user, or a 401/403 response. */
+export async function requireSuperAdmin(req: NextRequest): Promise<StoredUser | NextResponse> {
+  const user = await getSessionUser(req)
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isSuperAdmin(user)) return NextResponse.json({ error: 'Super-admin access is required' }, { status: 403 })
+  return user
+}
+
+export function isSameOriginRequest(req: NextRequest): boolean {
+  const origin = req.headers.get('origin')
+  const host = req.headers.get('x-forwarded-host')?.split(',')[0].trim() || req.headers.get('host')
+  if (!origin || !host) return false
+  try {
+    return new URL(origin).host === host
+  } catch {
+    return false
+  }
 }

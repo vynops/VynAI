@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionUser, sessionCookieOptions } from '@/lib/auth'
 
-const PUBLIC_PATHS = ['/login', '/api/auth', '/api/v1']
+// The update health route authenticates the update worker with a per-job token instead of a session.
+const PUBLIC_PATHS = ['/login', '/api/auth', '/api/v1', '/api/settings/release/health']
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl

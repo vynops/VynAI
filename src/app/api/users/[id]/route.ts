@@ -38,6 +38,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (isAdmin && wouldRemoveLastActiveAdmin(listUsers(), id, { role: body.role, active: body.active })) {
     return NextResponse.json({ error: 'Cannot deactivate or demote the last active admin' }, { status: 400 })
   }
+  if (targetUser.superAdmin && ((body.role !== undefined && body.role !== 'admin') || body.active === false)) {
+    return NextResponse.json({ error: 'The super-admin cannot be demoted or deactivated' }, { status: 400 })
+  }
 
   // Handle password update
   if (body.password !== undefined) {
@@ -80,6 +83,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
   if (wouldRemoveLastActiveAdmin(listUsers(), id, { active: false })) {
     return NextResponse.json({ error: 'Cannot delete the last admin account' }, { status: 400 })
+  }
+  if (getUserById(id)?.superAdmin) {
+    return NextResponse.json({ error: 'The super-admin cannot be deleted' }, { status: 400 })
   }
 
   const ok = deleteUser(id)
